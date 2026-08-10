@@ -84,7 +84,7 @@ class LoginModel(BaseModel):
 def login(user: LoginModel):
 
     conn = get_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor(dictionary=True, buffered=True)
 
     try:
         cursor.execute(
