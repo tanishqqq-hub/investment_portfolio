@@ -102,8 +102,8 @@ describe('portfolioFormSchema', () => {
     expect(result.success).toBe(false)
   })
 
-  it('fails when age is below 1', () => {
-    const result = portfolioFormSchema.safeParse({ ...valid, age: 0 })
+  it('fails when age is under 18', () => {
+    const result = portfolioFormSchema.safeParse({ ...valid, age: 17 })
     expect(result.success).toBe(false)
   })
 

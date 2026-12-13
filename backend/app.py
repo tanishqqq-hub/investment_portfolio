@@ -1,92 +1,127 @@
-from fastapi import FastAPI, HTTPException #error response
-from fastapi.middleware.cors import CORSMiddleware #connection layer
-from pydantic import BaseModel #it validates and check the input that it matches condn or not
+import logging
+import os
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 import mysql.connector
 
 
+logger = logging.getLogger(__name__)
 app = FastAPI()
 
-# ---------- CORS ----------
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-# ---------- DATABASE CONNECTION ----------
+
 def get_connection():
+    password = os.getenv("DB_PASSWORD")
+    if not password:
+        logger.error("DB_PASSWORD is not configured")
+        raise HTTPException(status_code=503, detail="Database is unavailable")
+
     try:
         return mysql.connector.connect(
-            host="localhost",
-            user="root",
-            password="tanishq123",
-            database="investment_engine"
+            host=os.getenv("DB_HOST", "localhost"),
+            port=int(os.getenv("DB_PORT", "3306")),
+            user=os.getenv("DB_USER", "portfolio_app"),
+            password=password,
+            database=os.getenv("DB_NAME", "investment_engine"),
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except (mysql.connector.Error, ValueError):
+        logger.exception("Unable to connect to the database")
+        raise HTTPException(status_code=503, detail="Database is unavailable")
 
 
-# ---------- INPUT MODEL ----------
 class UserInput(BaseModel):
-    risk_level: str
-    investment_amount: int
-    investment_type: str
-    duration_years: int
-    liquidity_need: str
-    existing_investment:str
+    risk_level: Literal["low", "medium", "high"]
+    investment_amount: int = Field(gt=0, le=2_147_483_647)
+    investment_type: Literal["monthly", "lumpsum"]
+    duration_years: int = Field(ge=1, le=100)
+    liquidity_need: Literal["low", "medium", "high"]
+    existing_investment: Literal["gold", "equity", "debt", "crypto", "none"]
 
 
-# ---------- SIGNUP MODEL ----------
 class SignupModel(BaseModel):
-    name: str
-    email: str
-    password: str
-    age: int
+    name: str = Field(min_length=2, max_length=60)
+    email: str = Field(
+        min_length=3,
+        max_length=254,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+    password: str = Field(min_length=8, max_length=128)
+    age: int = Field(ge=18, le=100)
 
 
-# ---------- SIGNUP ENDPOINT ----------
+class LoginModel(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+def readiness():
+    conn = get_connection()
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1")
+        return {"status": "ready"}
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
+
+
 @app.post("/signup")
 def signup(user: SignupModel):
-
-    conn = get_connection() #open sql
-    cursor = conn.cursor()  # run query
-
+    conn = get_connection()
+    cursor = None
     try:
+        cursor = conn.cursor()
         cursor.execute(
             """
             INSERT INTO users (name, email, password, age)
-            VALUES (%s,%s,%s,%s) 
+            VALUES (%s,%s,%s,%s)
             """,
             (user.name, user.email, user.password, user.age)
         )
 
         conn.commit()
-
         return {"status": "success"}
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
+    except mysql.connector.IntegrityError:
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    except Exception:
+        logger.exception("Unable to create account")
+        raise HTTPException(status_code=500, detail="Unable to create account")
     finally:
-        cursor.close()
+        if cursor:
+            cursor.close()
         conn.close()
 
-# ---------- LOGIN MODEL ----------
-class LoginModel(BaseModel):
-    email: str
-    password: str
 
-
-# ---------- LOGIN ENDPOINT ----------
 @app.post("/login")
 def login(user: LoginModel):
-
     conn = get_connection()
-    cursor = conn.cursor(dictionary=True, buffered=True)
-
+    cursor = None
     try:
+        cursor = conn.cursor(dictionary=True, buffered=True)
         cursor.execute(
             "SELECT id, password FROM users WHERE email=%s",
             (user.email,)
@@ -102,22 +137,24 @@ def login(user: LoginModel):
 
         # minimal token for now
         token = f"user-{db_user['id']}-token"
-
         return {"accessToken": token}
-
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Unable to authenticate account")
+        raise HTTPException(status_code=500, detail="Unable to authenticate account")
     finally:
-        cursor.close()
+        if cursor:
+            cursor.close()
         conn.close()
 
-# ---------- MAIN ENDPOINT ----------
+
 @app.post("/generate-portfolio")
 def generate_portfolio(user: UserInput):
-
     conn = get_connection()
-    cursor = conn.cursor(dictionary=True)
-
+    cursor = None
     try:
-        # 1️⃣ insert user
+        cursor = conn.cursor(dictionary=True)
         cursor.execute(
             """
             INSERT INTO user_profile
@@ -149,15 +186,14 @@ def generate_portfolio(user: UserInput):
         )
 
         portfolio = cursor.fetchall()
-
         return {
             "user_id": user_id,
             "portfolio": portfolio
         }
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
+    except Exception:
+        logger.exception("Unable to generate portfolio")
+        raise HTTPException(status_code=500, detail="Unable to generate portfolio")
     finally:
-        cursor.close()
+        if cursor:
+            cursor.close()
         conn.close()

@@ -4,6 +4,8 @@
 
 The system combines a **FastAPI backend, MySQL-based rule engine, and React + TypeScript frontend** to provide an end-to-end workflow from investor onboarding to portfolio recommendation and visualization.
 
+> **Deployment warning:** This repository is not production-ready yet. The authentication implementation is not secure for public use, and the SQL files do not currently create the schema expected by the API. Review [DEPLOYMENT.md](./DEPLOYMENT.md) before hosting it.
+
 ---
 
 ## 🎯 Project Overview
@@ -204,30 +206,18 @@ venv\Scripts\activate
 Install the backend dependencies:
 
 ```bash
-python -m pip install fastapi uvicorn pydantic mysql-connector-python
+python -m pip install -r requirements.txt
 ```
+
+Configure the backend through environment variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `CORS_ORIGINS`). See [`backend/.env.example`](./backend/.env.example) for names and local examples. The app does not load `.env` files automatically.
 
 ---
 
 ### 3. Configure MySQL
 
-Start the MySQL server and create the required database:
+The API expects a database named `investment_engine`. The SQL files in `backend/sql/` are currently commented-out drafts and do not create a working schema or the `final_portfolio` view. Do not treat them as a production database setup; create and verify versioned migrations before using the API.
 
-```sql
-CREATE DATABASE investment_engine;
-```
-
-Execute the SQL scripts in the following order:
-
-```text
-1. backend/sql/Schema_01.sql
-2. backend/sql/02_DATA.sql
-3. backend/sql/engine_test.sql  # Optional validation/testing
-```
-
-Update the MySQL connection configuration in `backend/app.py` according to your local environment.
-
-> **Production recommendation:** Database credentials should be stored in environment variables rather than directly in source code.
+For local development, create a least-privilege database account and set its connection values in your shell before starting the API.
 
 ---
 
@@ -238,7 +228,7 @@ cd backend
 uvicorn app:app --reload
 ```
 
-The FastAPI server will be available locally through the configured Uvicorn port.
+The FastAPI server is available at `http://localhost:8000`. `/health` is a liveness check; `/ready` checks database connectivity.
 
 ---
 
@@ -248,8 +238,10 @@ Open a second terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 ```
+
+For local development, create `frontend/.env.local` from `frontend/.env.example` and keep the API URL pointed at the local backend.
 
 Start the development server:
 
@@ -272,6 +264,8 @@ http://localhost:5173
 | `POST` | `/signup`             | Creates a new user account                                         |
 | `POST` | `/login`              | Authenticates an existing user                                     |
 | `POST` | `/generate-portfolio` | Processes investor inputs and generates a portfolio recommendation |
+| `GET`  | `/health`             | Liveness check                                                      |
+| `GET`  | `/ready`              | Database readiness check                                            |
 
 ---
 

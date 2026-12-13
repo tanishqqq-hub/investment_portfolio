@@ -2,7 +2,9 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useReducer,
+  useRef,
   type ReactNode,
 } from 'react'
 
@@ -34,16 +36,31 @@ const ToastContext = createContext<ToastContextValue | null>(null)
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, dispatch] = useReducer(reducer, [])
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
   const removeToast = useCallback((id: string) => {
+    const timer = timers.current.get(id)
+    if (timer) {
+      clearTimeout(timer)
+      timers.current.delete(id)
+    }
     dispatch({ type: 'REMOVE', id })
+  }, [])
+
+  useEffect(() => {
+    const activeTimers = timers.current
+    return () => {
+      activeTimers.forEach(clearTimeout)
+      activeTimers.clear()
+    }
   }, [])
 
   const addToast = useCallback(
     (message: string, variant: ToastVariant = 'info') => {
       const id = crypto.randomUUID()
       dispatch({ type: 'ADD', toast: { id, message, variant } })
-      setTimeout(() => removeToast(id), 5000)
+      const timer = setTimeout(() => removeToast(id), 4000)
+      timers.current.set(id, timer)
     },
     [removeToast]
   )

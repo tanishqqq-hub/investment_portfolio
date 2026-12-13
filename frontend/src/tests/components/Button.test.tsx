@@ -37,11 +37,11 @@ describe('Button', () => {
 
   it('applies primary variant classes by default', () => {
     render(<Button>Primary</Button>)
-    expect(screen.getByRole('button')).toHaveClass('bg-primary-600')
+    expect(screen.getByRole('button')).toHaveClass('bg-cyan-500')
   })
 
   it('applies secondary variant classes', () => {
     render(<Button variant="secondary">Secondary</Button>)
-    expect(screen.getByRole('button')).toHaveClass('bg-white')
+    expect(screen.getByRole('button')).toHaveClass('bg-dark-card')
   })
 })

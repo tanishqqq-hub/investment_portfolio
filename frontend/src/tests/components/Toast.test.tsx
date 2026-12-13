@@ -46,11 +46,15 @@ describe('Toast system', () => {
 
   it('auto-dismisses toast after 4 seconds', async () => {
     vi.useFakeTimers()
-    renderWithToast()
-    await userEvent.click(screen.getByText('Info'))
-    expect(screen.getByRole('alert')).toBeInTheDocument()
-    act(() => vi.advanceTimersByTime(4100))
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    vi.useRealTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    try {
+      renderWithToast()
+      await user.click(screen.getByText('Info'))
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(4000))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

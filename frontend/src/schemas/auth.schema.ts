@@ -31,7 +31,7 @@ export const signUpSchema = z
     age: z
       .number({ invalid_type_error: 'Age must be a number' })
       .int('Age must be a whole number')
-      .min(1, 'Enter a valid age')
+      .min(18, 'You must be at least 18 years old')
       .max(100, 'Enter a valid age'),
   })
   .refine((data) => data.password === data.confirmPassword, {
