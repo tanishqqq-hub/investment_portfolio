@@ -4,29 +4,101 @@ Portfolio.AI is a React and TypeScript application backed by a FastAPI service. 
 
 ## Application Architecture
 
-<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
-~~~mermaid
-flowchart TD
-    subgraph ClientLayer["Client Layer"]
-        Browser["Investor browser"]
-    end
-    subgraph FrontendLayer["Frontend Layer"]
-        Frontend["React and TypeScript on Vercel"]
-    end
-    subgraph ApplicationLayer["Application Layer"]
-        Api["FastAPI service on Render"]
-        Logic["Authentication and allocation rules"]
-    end
-    subgraph DataLayer["Data Layer"]
-        Database[("TiDB Cloud")]
+The following diagram illustrates the high-level production architecture, including infrastructure boundaries, application layers, authentication, portfolio generation, and database persistence.
+
+```mermaid
+flowchart TB
+
+    subgraph CLIENT["CLIENT LAYER"]
+        Investor["Investor"]
+        Browser["Web Browser"]
+        Investor --> Browser
     end
 
-    Browser -->|"HTTPS application access"| Frontend
-    Frontend -->|"HTTPS REST requests"| Api
-    Api -->|"validated API operations"| Logic
-    Logic -->|"TLS MySQL protocol"| Database
-    Api -->|"JWT and JSON responses"| Browser
-~~~
+    subgraph FRONTEND["FRONTEND HOSTING | VERCEL"]
+        SPA["React 18 + TypeScript"]
+        Router["React Router"]
+        State["Zustand State Management"]
+        Forms["React Hook Form + Zod"]
+        Charts["Recharts Analytics Dashboard"]
+
+        SPA --> Router
+        SPA --> State
+        SPA --> Forms
+        SPA --> Charts
+    end
+
+    subgraph API["BACKEND API | RENDER"]
+        FastAPI["FastAPI Application"]
+        Middleware["CORS + Trusted Host Middleware"]
+        Validation["Pydantic Request Validation"]
+        Auth["Authentication Service"]
+        JWT["JWT Access Token"]
+        PortfolioAPI["Portfolio API Endpoints"]
+        Health["Health and Readiness Endpoints"]
+
+        FastAPI --> Middleware
+        Middleware --> Validation
+        Validation --> Auth
+        Validation --> PortfolioAPI
+        FastAPI --> Health
+    end
+
+    subgraph BUSINESS["BUSINESS LOGIC LAYER"]
+        Profile["Investor Profile Processing"]
+        Engine["Rule-Based Allocation Engine"]
+        Constraints["Risk, Duration, Liquidity and Holdings Constraints"]
+        Normalization["Allocation Weight Normalization"]
+        Analysis["Portfolio Analysis and Metrics"]
+
+        Profile --> Engine
+        Engine --> Constraints
+        Constraints --> Normalization
+        Normalization --> Analysis
+    end
+
+    subgraph DATA["DATA PERSISTENCE | TIDB CLOUD"]
+        Repository["MySQL Database Access Layer"]
+        Users[("User Accounts")]
+        Portfolios[("Portfolio Allocations")]
+        Migrations["Versioned SQL Migrations"]
+
+        Repository --> Users
+        Repository --> Portfolios
+        Migrations -.-> Users
+        Migrations -.-> Portfolios
+    end
+
+    Browser -->|"HTTPS Application Access"| SPA
+    SPA -->|"HTTPS REST / JSON"| FastAPI
+
+    Auth -->|"Signed Access Token"| JWT
+    JWT -->|"Bearer Token"| Browser
+
+    PortfolioAPI -->|"Validated Investor Profile"| Profile
+    Analysis -->|"Generated Allocation"| PortfolioAPI
+
+    Auth -->|"Account Operations"| Repository
+    PortfolioAPI -->|"Portfolio Read / Write"| Repository
+    Health -->|"Database Connectivity Check"| Repository
+
+    Repository -->|"TLS MySQL Protocol"| Users
+    Repository -->|"TLS MySQL Protocol"| Portfolios
+
+    PortfolioAPI -->|"JSON Response"| Browser
+
+    classDef client fill:#1e293b,stroke:#64748b,color:#ffffff
+    classDef frontend fill:#172554,stroke:#3b82f6,color:#ffffff
+    classDef backend fill:#312e81,stroke:#818cf8,color:#ffffff
+    classDef business fill:#064e3b,stroke:#10b981,color:#ffffff
+    classDef database fill:#713f12,stroke:#f59e0b,color:#ffffff
+
+    class Investor,Browser client
+    class SPA,Router,State,Forms,Charts frontend
+    class FastAPI,Middleware,Validation,Auth,JWT,PortfolioAPI,Health backend
+    class Profile,Engine,Constraints,Normalization,Analysis business
+    class Repository,Users,Portfolios,Migrations database
+```
 
 ### Technology Stack Summary
 
@@ -56,49 +128,92 @@ Production account and portfolio data is stored in TiDB Cloud using the MySQL pr
 
 ## Component Relationships
 
-<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
-~~~mermaid
-flowchart LR
-    subgraph PresentationLayer["Presentation"]
-        cPages["React Router pages"]
-        cHooks["React hooks and forms"]
-        cAxios["Axios API client"]
-    end
-    subgraph ApiLayer["API"]
-        cApp["FastAPI application"]
-        cAuthRouter["Authentication router"]
-        cPortfolioRouter["Portfolio router"]
-        cHealthRouter["Health router"]
-        cSchemas["Pydantic schemas"]
-        cMiddleware["CORS and trusted host middleware"]
-    end
-    subgraph BusinessLayer["Business Logic"]
-        cAuth["Argon2 and JWT security"]
-        cEngine["Rule based allocation engine"]
-    end
-    subgraph DataLayer["Data Access"]
-        cDatabase["MySQL connector"]
-        cMigrations["Versioned migration runner"]
-        cTiDB[("TiDB Cloud")]
+The following diagram provides a more detailed view of the internal application components and their interactions across the presentation, API, business logic, and data access layers.
+
+```mermaid
+flowchart TB
+
+    subgraph PRESENTATION["PRESENTATION LAYER"]
+        Pages["React Router Pages"]
+        Hooks["React Hooks and Form State"]
+        APIClient["Axios API Client"]
+        Token["Bearer Token Management"]
+
+        Pages --> Hooks
+        Hooks --> APIClient
+        APIClient --> Token
     end
 
-    cPages -->|"user interaction"| cHooks
-    cHooks -->|"API requests"| cAxios
-    cAxios -->|"HTTPS JSON"| cApp
-    cApp -->|"routes requests"| cAuthRouter
-    cApp -->|"routes requests"| cPortfolioRouter
-    cApp -->|"health checks"| cHealthRouter
-    cAuthRouter -->|"validates payload"| cSchemas
-    cPortfolioRouter -->|"validates profile"| cSchemas
-    cAuthRouter -->|"hashes and verifies passwords"| cAuth
-    cAuthRouter -->|"reads and writes accounts"| cDatabase
-    cPortfolioRouter -->|"computes allocation"| cEngine
-    cPortfolioRouter -->|"persists and reads portfolios"| cDatabase
-    cHealthRouter -->|"checks connectivity"| cDatabase
-    cDatabase -->|"TLS MySQL connection"| cTiDB
-    cMigrations -->|"applies schema changes"| cTiDB
-    cMiddleware -.->|"protects API boundary"| cApp
-~~~
+    subgraph API["API LAYER"]
+        App["FastAPI Application"]
+        Middleware["CORS and Trusted Host Middleware"]
+        AuthRouter["Authentication Router"]
+        PortfolioRouter["Portfolio Router"]
+        HealthRouter["Health Router"]
+        Schemas["Pydantic Request and Response Schemas"]
+
+        App --> Middleware
+        Middleware --> AuthRouter
+        Middleware --> PortfolioRouter
+        Middleware --> HealthRouter
+
+        AuthRouter --> Schemas
+        PortfolioRouter --> Schemas
+    end
+
+    subgraph BUSINESS["BUSINESS LOGIC LAYER"]
+        Security["Argon2 Password Hashing and JWT Security"]
+        Profile["Investor Profile Processing"]
+        Engine["Rule-Based Allocation Engine"]
+        Constraints["Risk and Investment Constraints"]
+        Normalization["Weight Normalization"]
+
+        Profile --> Engine
+        Engine --> Constraints
+        Constraints --> Normalization
+    end
+
+    subgraph DATA["DATA ACCESS LAYER"]
+        Repository["MySQL Database Connector"]
+        AccountRepository["Account Data Operations"]
+        PortfolioRepository["Portfolio Data Operations"]
+        MigrationRunner["Versioned SQL Migration Runner"]
+        Database[("TiDB Cloud")]
+
+        Repository --> AccountRepository
+        Repository --> PortfolioRepository
+
+        AccountRepository --> Database
+        PortfolioRepository --> Database
+        MigrationRunner -.->|"Schema Changes"| Database
+    end
+
+    APIClient -->|"HTTPS JSON Requests"| App
+
+    AuthRouter -->|"Credential Operations"| Security
+    AuthRouter -->|"Account Queries"| AccountRepository
+
+    PortfolioRouter -->|"Profile Validation"| Profile
+    PortfolioRouter -->|"Portfolio Persistence"| PortfolioRepository
+    HealthRouter -->|"Connectivity Check"| Repository
+
+    Security -->|"Account Operations"| AccountRepository
+
+    Normalization -->|"Allocation Results"| PortfolioRouter
+
+    PortfolioRouter -->|"JSON Response"| APIClient
+    AuthRouter -->|"JWT Response"| APIClient
+
+    classDef presentation fill:#172554,stroke:#3b82f6,color:#ffffff
+    classDef api fill:#312e81,stroke:#818cf8,color:#ffffff
+    classDef business fill:#064e3b,stroke:#10b981,color:#ffffff
+    classDef data fill:#713f12,stroke:#f59e0b,color:#ffffff
+
+    class Pages,Hooks,APIClient,Token presentation
+    class App,Middleware,AuthRouter,PortfolioRouter,HealthRouter,Schemas api
+    class Security,Profile,Engine,Constraints,Normalization business
+    class Repository,AccountRepository,PortfolioRepository,MigrationRunner,Database data
+```
 
 ### Component Inventory
 
