@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 def test_generation_requires_authentication(client: TestClient) -> None:
     response = client.post(
-        "/generate-portfolio",
+        "/api/generate-portfolio",
         json={
             "age": 30,
             "risk_level": "medium",
@@ -29,7 +29,7 @@ def test_generation_persists_and_reads_back_an_owned_portfolio(
 ) -> None:
     headers = {"Authorization": f"Bearer {access_token}"}
     generation = client.post(
-        "/generate-portfolio",
+        "/api/generate-portfolio",
         headers=headers,
         json={
             "age": 30,
@@ -49,7 +49,7 @@ def test_generation_persists_and_reads_back_an_owned_portfolio(
     )
 
     readback = client.get(
-        f"/portfolios/{generated['profile_id']}",
+        f"/api/portfolios/{generated['profile_id']}",
         headers=headers,
     )
     assert readback.status_code == 200
@@ -77,14 +77,14 @@ def test_generation_persists_and_reads_back_an_owned_portfolio(
 
     another_user = create_user(name="Different Investor", age=34)
     other_token = client.post(
-        "/login",
+        "/api/login",
         json={
             "email": another_user["email"],
             "password": another_user["password"],
         },
     ).json()["accessToken"]
     hidden_portfolio = client.get(
-        f"/portfolios/{generated['profile_id']}",
+        f"/api/portfolios/{generated['profile_id']}",
         headers={"Authorization": f"Bearer {other_token}"},
     )
     assert hidden_portfolio.status_code == 404

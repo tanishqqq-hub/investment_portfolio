@@ -38,7 +38,7 @@ def create_user(
     def create(name: str = "Test Investor", age: int = 30) -> dict[str, object]:
         email = f"test-{uuid4().hex}@example.test"
         response = client.post(
-            "/signup",
+            "/api/signup",
             json={
                 "name": name,
                 "email": email,
@@ -82,7 +82,7 @@ def registered_user(
 @pytest.fixture
 def access_token(client: TestClient, registered_user: dict[str, object]) -> str:
     response = client.post(
-        "/login",
+        "/api/login",
         json={
             "email": registered_user["email"],
             "password": registered_user["password"],

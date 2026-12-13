@@ -38,7 +38,7 @@ When using TiDB Cloud, configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and
 3. **Provision the database.** Restrict inbound database traffic to the application network, require TLS certificate and identity verification, grant the application account only the needed schema permissions, enable automated backups/retention, and test a restore to a separate database.
 4. **Build and scan images.** Build from the reviewed commit, scan dependencies and container images, record image digests, and promote the same immutable images from staging to production. Keep registry access and runtime credentials in the provider's secret manager.
 5. **Apply migrations as a release step.** Run the `migrate` service/job once against the target database, check its exit status and schema version, and only then start API workers. Do not run multiple concurrent migration jobs. Back up the database before schema changes.
-6. **Build/serve the frontend.** For a same-origin deployment, leave `VITE_API_URL` empty and route `/api/*` through the selected reverse proxy to the API with the `/api` prefix removed. Keep `/health` and `/ready` mapped to their API routes. If the API uses a separate HTTPS origin, set `VITE_API_URL` at build time to an HTTPS reverse proxy that strips `/api` before forwarding, add that exact origin to `CORS_ORIGINS`, and update the Content Security Policy `connect-src` allowlist. Never permit wildcard CORS for authenticated traffic.
+6. **Build/serve the frontend.** For a same-origin deployment, leave `VITE_API_URL` empty and route `/api/*` through the selected reverse proxy without removing the `/api` prefix. Keep `/health` and `/ready` mapped to their API routes. If the API uses a separate HTTPS origin, set `VITE_API_URL` at build time to the API origin (without an `/api` suffix), add the frontend origin to `CORS_ORIGINS`, and update the Content Security Policy `connect-src` allowlist. Never permit wildcard CORS for authenticated traffic.
 7. **Expose only the edge.** Publish the HTTPS reverse proxy/frontend. Keep MySQL and the API private; use a trusted edge/WAF for TLS, forwarded host handling, request limits, and rate limits. Configure `ALLOWED_HOSTS` to match the host header arriving at the API proxy. Do not use Uvicorn reload in production.
 8. **Run staging acceptance.** Exercise health/readiness, signup, invalid login, authenticated generation, persistence/read-back, cross-account denial, expected rate limiting, backup restore, and rollback. Confirm browser security headers, no secrets in logs, and no open database/API ports.
 9. **Approve and roll out.** Obtain financial/compliance and operational sign-off, deploy gradually using the provider's release process, monitor errors/latency/availability, and retain a tested rollback path. This repository does not initiate any of these deployment actions.
@@ -55,6 +55,23 @@ When using TiDB Cloud, configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and
 | `CORS_ORIGINS` | Explicit frontend origin(s); no `*` |
 | `ALLOWED_HOSTS` | Explicit external host header(s); no `*` |
 | `VITE_API_URL` | Empty for same-origin proxy, or HTTPS API origin when split-origin |
+
+### Render Web Service
+
+The backend exposes `/api/*` routes directly:
+
+| Method | Route | Authentication |
+|---|---|---|
+| `GET` | `/health` | None |
+| `GET` | `/ready` | None |
+| `POST` | `/api/signup` | None |
+| `POST` | `/api/login` | None |
+| `POST` | `/api/generate-portfolio` | Bearer token |
+| `GET` | `/api/portfolios/{profile_id}` | Bearer token; owner only |
+
+For the current Vercel/Render services, set `VITE_API_URL=https://investment-portfolio-api.onrender.com` in the Vercel project and `CORS_ORIGINS=https://investment-portfolio-sage.vercel.app` in the Render dashboard. These values are origins only: do not append `/api` to `VITE_API_URL`, and do not add a trailing path to `CORS_ORIGINS`. Rebuild the frontend after changing its variable and redeploy the backend after changing its routes or CORS settings.
+
+Render provides `RENDER_EXTERNAL_HOSTNAME` for Web Services; the app adds that exact hostname to its trusted-host allowlist when `ALLOWED_HOSTS` is not set, and also retains it when you provide additional custom hosts. Do not set `ALLOWED_HOSTS=*`. The backend Docker command binds to Render's `PORT` environment variable.
 
 ## Local operating notes
 

@@ -6,7 +6,7 @@ def test_signup_and_login_never_return_password_hash(
     registered_user: dict[str, object],
 ) -> None:
     response = client.post(
-        "/login",
+        "/api/login",
         json={
             "email": registered_user["email"],
             "password": registered_user["password"],
@@ -25,7 +25,7 @@ def test_duplicate_registration_and_invalid_password_are_rejected(
     registered_user: dict[str, object],
 ) -> None:
     duplicate = client.post(
-        "/signup",
+        "/api/signup",
         json={
             "name": "Test Investor",
             "email": registered_user["email"],
@@ -34,7 +34,7 @@ def test_duplicate_registration_and_invalid_password_are_rejected(
         },
     )
     invalid_login = client.post(
-        "/login",
+        "/api/login",
         json={
             "email": registered_user["email"],
             "password": "Wrong-password123!",

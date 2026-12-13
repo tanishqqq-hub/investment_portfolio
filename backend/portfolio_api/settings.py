@@ -41,8 +41,25 @@ class Settings:
 
 @lru_cache
 def get_settings() -> Settings:
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    render_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    configured_hosts = tuple(
+        value.strip()
+        for value in os.getenv("ALLOWED_HOSTS", "").split(",")
+        if value.strip()
+    )
+    if configured_hosts:
+        allowed_hosts = tuple(dict.fromkeys((*configured_hosts, render_hostname)))
+        allowed_hosts = tuple(host for host in allowed_hosts if host)
+    elif render_hostname:
+        allowed_hosts = (render_hostname,)
+    elif app_env == "production":
+        allowed_hosts = ()
+    else:
+        allowed_hosts = ("localhost", "127.0.0.1", "testserver", "api", "web")
+
     return Settings(
-        app_env=os.getenv("APP_ENV", "development").strip().lower(),
+        app_env=app_env,
         jwt_secret_key=os.getenv("JWT_SECRET_KEY", ""),
         jwt_access_token_minutes=int(os.getenv("JWT_ACCESS_TOKEN_MINUTES", "30")),
         db_host=os.getenv("DB_HOST", "localhost"),
@@ -58,11 +75,5 @@ def get_settings() -> Settings:
             ).split(",")
             if value.strip()
         ),
-        allowed_hosts=tuple(
-            value.strip()
-            for value in os.getenv(
-                "ALLOWED_HOSTS", "localhost,127.0.0.1,testserver,api,web"
-            ).split(",")
-            if value.strip()
-        ),
+        allowed_hosts=allowed_hosts,
     )
