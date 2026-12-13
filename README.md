@@ -46,31 +46,92 @@ Explore the generated allocation through summary metrics, an allocation chart, a
 
 ## Architecture
 
-The React single-page application is hosted on Vercel and communicates with the FastAPI service on Render over HTTPS. The production API persists accounts and portfolio allocations in TiDB Cloud over a TLS-protected MySQL connection.
+The React single-page application is hosted on Vercel and communicates with the FastAPI service on Render over HTTPS. The backend handles authentication, request validation, and portfolio generation through a dedicated business logic layer. The production API persists user accounts and portfolio allocations in TiDB Cloud over a TLS-protected MySQL connection.
 
-<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
-~~~mermaid
-flowchart TD
-    subgraph Client["Client"]
-        Browser["Investor browser"]
-    end
-    subgraph FrontendHost["Frontend hosting"]
-        App["React SPA on Vercel"]
-    end
-    subgraph ApiHost["API hosting"]
-        Api["FastAPI service on Render"]
-        Domain["Authentication and allocation"]
-    end
-    subgraph DataHost["Managed database"]
-        Database[("TiDB Cloud")]
+```mermaid
+flowchart TB
+
+    subgraph CLIENT["CLIENT LAYER"]
+        User["Investor"]
+        Browser["Web Browser"]
+        User --> Browser
     end
 
-    Browser -->|"HTTPS"| App
-    App -->|"HTTPS REST and JSON"| Api
-    Api -->|"validated requests"| Domain
-    Domain -->|"TLS MySQL protocol"| Database
-    Api -->|"JWT and JSON responses"| Browser
-~~~
+    subgraph FRONTEND["FRONTEND | VERCEL"]
+        SPA["React 18 + TypeScript"]
+        Router["React Router"]
+        State["Zustand State Management"]
+        Forms["React Hook Form + Zod"]
+        Charts["Recharts Analytics Dashboard"]
+
+        SPA --> Router
+        SPA --> State
+        SPA --> Forms
+        SPA --> Charts
+    end
+
+    subgraph API["BACKEND API | RENDER"]
+        FastAPI["FastAPI Application"]
+        Middleware["CORS + Host Validation"]
+        Validation["Pydantic Request Validation"]
+        Auth["Authentication Service"]
+        JWT["JWT Access Token"]
+        PortfolioAPI["Portfolio API Endpoints"]
+
+        FastAPI --> Middleware
+        Middleware --> Validation
+        Validation --> Auth
+        Auth --> JWT
+        Validation --> PortfolioAPI
+    end
+
+    subgraph BUSINESS["BUSINESS LOGIC LAYER"]
+        Profile["Investor Profile Processing"]
+        Engine["Rule-Based Allocation Engine"]
+        Constraints["Risk, Duration & Liquidity Constraints"]
+        Normalization["Allocation Weight Normalization"]
+        Analysis["Portfolio Analysis & Metrics"]
+
+        Profile --> Engine
+        Engine --> Constraints
+        Constraints --> Normalization
+        Normalization --> Analysis
+    end
+
+    subgraph DATA["DATA PERSISTENCE | TIDB CLOUD"]
+        Repository["Database Access Layer"]
+        Users[("User Accounts")]
+        Portfolios[("Portfolio Allocations")]
+        Migrations["Versioned SQL Migrations"]
+
+        Repository --> Users
+        Repository --> Portfolios
+        Migrations -.-> Users
+        Migrations -.-> Portfolios
+    end
+
+    Browser -->|"HTTPS"| SPA
+    SPA -->|"HTTPS REST / JSON"| FastAPI
+    JWT -->|"Access Token"| Browser
+    PortfolioAPI -->|"Validated Investor Profile"| Profile
+    Analysis -->|"Allocation Results"| PortfolioAPI
+    PortfolioAPI --> Repository
+    Repository -->|"TLS MySQL Connection"| Users
+    Repository -->|"TLS MySQL Connection"| Portfolios
+    PortfolioAPI -->|"JSON Response"| Browser
+
+    classDef client fill:#1e293b,stroke:#64748b,color:#ffffff
+    classDef frontend fill:#172554,stroke:#3b82f6,color:#ffffff
+    classDef backend fill:#312e81,stroke:#818cf8,color:#ffffff
+    classDef business fill:#064e3b,stroke:#10b981,color:#ffffff
+    classDef database fill:#713f12,stroke:#f59e0b,color:#ffffff
+
+    class User,Browser client
+    class SPA,Router,State,Forms,Charts frontend
+    class FastAPI,Middleware,Validation,Auth,JWT,PortfolioAPI backend
+    class Profile,Engine,Constraints,Normalization,Analysis business
+    class Repository,Users,Portfolios,Migrations database
+```
 
 For the detailed component map, data flows, and technology inventory, see the [architecture diagram](./.github/modernize/assessment/engines/facts/architecture-diagram.md).
 
