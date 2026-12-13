@@ -16,10 +16,7 @@ COPY --chown=app:app backend/portfolio_api ./portfolio_api
 
 USER app
 
-FROM base AS runtime
-
-EXPOSE 8000
-CMD ["sh", "-c", "uvicorn portfolio_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
+# Test stage
 FROM base AS test
 
 USER root
@@ -29,3 +26,9 @@ COPY --chown=app:app backend/tests ./backend/tests
 COPY --chown=app:app pytest.ini .
 USER app
 CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
+# Runtime stage (keep this LAST)
+FROM base AS runtime
+
+EXPOSE 8000
+CMD ["sh", "-c", "uvicorn portfolio_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
