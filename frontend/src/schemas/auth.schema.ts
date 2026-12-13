@@ -22,14 +22,14 @@ export const signUpSchema = z
       .email('Enter a valid email address'),
     password: z
       .string()
-      .min(8, 'Password must be at least 8 characters')
+      .min(12, 'Password must be at least 12 characters')
       .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
       .regex(/[a-z]/, 'Must contain at least one lowercase letter')
       .regex(/[0-9]/, 'Must contain at least one number')
       .regex(/[^A-Za-z0-9]/, 'Must contain at least one special character'),
     confirmPassword: z.string().min(1, 'Please confirm your password'),
     age: z
-      .number({ invalid_type_error: 'Age must be a number' })
+      .number({ error: 'Age must be a number' })
       .int('Age must be a whole number')
       .min(18, 'You must be at least 18 years old')
       .max(100, 'Enter a valid age'),

@@ -21,8 +21,9 @@ export function usePortfolio() {
 
       try {
         const { data: raw } = await axiosInstance.post(
-          '/generate-portfolio',
+          '/api/generate-portfolio',
           {
+            age: payload.age,
             risk_level: payload.risk_level,
             investment_amount: Number(payload.amount),
             investment_type: payload.investment_type,

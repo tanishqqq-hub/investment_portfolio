@@ -1,365 +1,136 @@
-# InvestmentPortfolio — Personalized Investment Recommendation Platform
+# Investment Portfolio
 
-**InvestmentPortfolio** is a full-stack investment portfolio recommendation platform that generates personalized asset allocations based on an investor’s **risk profile, investment horizon, liquidity requirements, capital, and existing holdings**.
+A full-stack portfolio-allocation application with a React/TypeScript frontend, FastAPI service, and MySQL persistence. The repository includes local Docker Compose orchestration, versioned database migrations, automated checks, and container hardening. **Nothing is deployed by this project workflow.**
 
-The system combines a **FastAPI backend, MySQL-based rule engine, and React + TypeScript frontend** to provide an end-to-end workflow from investor onboarding to portfolio recommendation and visualization.
-
-> **Deployment warning:** This repository is not production-ready yet. The authentication implementation is not secure for public use, and the SQL files do not currently create the schema expected by the API. Review [DEPLOYMENT.md](./DEPLOYMENT.md) before hosting it.
-
----
-
-## 🎯 Project Overview
-
-InvestmentPortfolio addresses the challenge of translating an investor’s financial preferences into a structured portfolio allocation.
-
-The platform collects investor-specific parameters and evaluates them against a **rule-based portfolio recommendation engine** to generate risk-aware allocations for different investor profiles, including **Conservative, Balanced, and Aggressive** strategies.
-
-The application follows a modular architecture with clear separation between:
-
-* **Frontend** — Investor interaction and portfolio visualization
-* **Backend** — API layer and recommendation processing
-* **Database** — User, portfolio, and allocation-rule persistence
-* **Recommendation Engine** — Rule-based allocation logic
-
----
-
-## 🚀 Key Features
-
-### Personalized Portfolio Recommendations
-
-* Generates portfolio allocations based on investor-specific parameters.
-* Considers:
-
-  * Risk appetite
-  * Investment horizon
-  * Liquidity requirements
-  * Investment capital
-  * Investment type
-  * Existing holdings
-
-### Risk-Aware Allocation
-
-* Supports multiple investor risk profiles:
-
-  * Conservative
-  * Balanced
-  * Aggressive
-* Applies predefined financial planning rules to determine appropriate allocations.
-
-### User Authentication
-
-* Signup and login workflows.
-* Backend API endpoints for account management and authentication.
-
-### Interactive Dashboard
-
-* React-based interface for collecting investor information.
-* Structured forms with client-side validation.
-* Portfolio recommendations presented through interactive visualizations.
-
-### Portfolio Visualization
-
-* Displays recommended asset allocation in a structured dashboard.
-* Uses charts to make portfolio composition easier to interpret.
-
-### Database-Driven Recommendation Engine
-
-* MySQL stores portfolio rules, user information, and recommendation-related data.
-* Recommendation logic is separated from the presentation layer, allowing rules to be modified without redesigning the frontend.
-
----
-
-## 🏗️ System Architecture
+## Stack and structure
 
 ```text
-┌──────────────────────────────┐
-│       React + TypeScript     │
-│                              │
-│  Investor Form / Dashboard   │
-│  Portfolio Visualization     │
-└──────────────┬───────────────┘
-               │
-               │ REST API
-               ▼
-┌──────────────────────────────┐
-│          FastAPI             │
-│                              │
-│  Authentication              │
-│  Investor Profile Processing │
-│  Portfolio Recommendation    │
-│  Request Validation           │
-└──────────────┬───────────────┘
-               │
-               ▼
-┌──────────────────────────────┐
-│      Recommendation Engine   │
-│                              │
-│  Risk Rules                  │
-│  Horizon Constraints         │
-│  Liquidity Constraints       │
-│  Existing Holdings           │
-│  Allocation Logic            │
-└──────────────┬───────────────┘
-               │
-               ▼
-┌──────────────────────────────┐
-│            MySQL             │
-│                              │
-│  Users                       │
-│  Portfolio Rules             │
-│  Allocation Data             │
-│  Investor Profiles           │
-└──────────────────────────────┘
+backend/
+  portfolio_api/       FastAPI app, auth, settings, engine, migrations
+  tests/                Backend unit and MySQL integration tests
+frontend/
+  src/                  React application
+  e2e/                  Playwright browser journeys
+compose.yaml            MySQL, migrations, API, Nginx frontend, test runner
 ```
 
----
+The API uses Argon2 password hashes and signed, expiring JWTs. Portfolio reads are scoped to the signed-in owner. MySQL schema changes are applied once by the migration service. The browser reaches the API through the same origin in the Compose setup.
 
-## 🛠️ Technology Stack
+Local Compose database connections use TLS encryption without certificate verification to support the bundled MySQL development container. Production requires a mounted trusted CA through `DB_SSL_CA` and verifies both certificate and server identity.
 
-### Backend
+### Connect to a hosted TiDB Cloud database
 
-| Technology                 | Purpose                  |
-| -------------------------- | ------------------------ |
-| **Python**                 | Backend development      |
-| **FastAPI**                | REST API framework       |
-| **Pydantic**               | Request/data validation  |
-| **MySQL**                  | Persistent data storage  |
-| **mysql-connector-python** | Python–MySQL integration |
-| **Uvicorn**                | ASGI application server  |
+The app and migration job use `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` when set. In your ignored root `.env`, set these to the values from TiDB Cloud's **Connect** dialog. The bundled local MySQL container may still start, but the API and migrations connect to `DB_HOST`; they do not fall back to the local database when a hosted host is configured.
 
-### Frontend
+For the TiDB Cloud Starter/Essential (Serverless) endpoint, the official client guidance uses the Debian system CA bundle already in the backend image:
 
-| Technology          | Purpose                        |
-| ------------------- | ------------------------------ |
-| **React**           | UI development                 |
-| **TypeScript**      | Type-safe frontend development |
-| **Vite**            | Frontend build tooling         |
-| **React Router**    | Client-side routing            |
-| **React Hook Form** | Form management                |
-| **Zod**             | Schema validation              |
-| **Zustand**         | Application state management   |
-| **Recharts**        | Portfolio visualization        |
-| **Tailwind CSS**    | UI styling                     |
-
----
-
-## 📁 Repository Structure
-
-```text
-Investment_portfolio/
-│
-├── backend/
-│   ├── app.py
-│   │
-│   └── sql/
-│       ├── Schema_01.sql
-│       ├── 02_DATA.sql
-│       ├── engine_test.sql
-│       └── test_03.sql
-│
-├── frontend/
-│   ├── src/
-│   ├── package.json
-│   └── vite.config.ts
-│
-└── README.md
+```dotenv
+DB_SSL_CA=/etc/ssl/certs/ca-certificates.crt
 ```
 
----
+`DB_SSL_CA` is a path **inside the backend container**, not a Windows path. If your TiDB tier instead supplies a cluster-specific CA certificate, save it as `certs/ca.pem` in the project and set `DB_SSL_CA=/app/certs/ca.pem`; Compose mounts that folder read-only into the API and migration containers. Do not commit the certificate or add database credentials to source control.
 
-## ⚙️ Installation & Setup
+Before running migrations against a hosted database, test only the connection with this read-only query:
 
-### Prerequisites
-
-Make sure the following are installed:
-
-* Python **3.10+**
-* Node.js **18+**
-* MySQL Server
-* npm
-
----
-
-### 1. Clone the Repository
-
-```bash
-git clone <repository-url>
-cd Investment_portfolio
+```powershell
+docker compose run --build --rm --no-deps --entrypoint python api -c "from portfolio_api.database import open_connection; connection = open_connection(); cursor = connection.cursor(); cursor.execute('SELECT 1'); print('Database connection OK:', cursor.fetchone()[0]); cursor.close(); connection.close()"
 ```
 
----
+This command does not create tables. `docker compose up` starts the migration job, which creates the application's schema in whichever database `DB_HOST` points to; back up existing data and confirm the target database before running it. TiDB Cloud may also require your current public IP to be allowed in its network access settings.
 
-### 2. Configure the Backend
+## Run locally with Docker (recommended)
 
-Create and activate a virtual environment:
+Prerequisites: Docker Desktop with Compose v2.
 
-```bash
-python -m venv venv
+PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+# Keep the example values for a private local-only run. Change them before sharing
+# the machine or using any non-local environment.
+docker compose up --build -d
+docker compose ps
 ```
 
-**Windows:**
+Open [http://localhost:8080](http://localhost:8080). The API health endpoints are `http://localhost:8080/health` and `http://localhost:8080/ready`. View logs with `docker compose logs -f`; stop services with `docker compose down`.
 
-```bash
-venv\Scripts\activate
+The named MySQL volume persists across `docker compose down`. **Do not use `docker compose down -v` unless you intend to permanently delete the local database.**
+
+## Run the frontend/backend separately
+
+Use the Compose database and migration job, then run the backend and Vite development server in separate PowerShell terminals. Set the backend environment values to match your local `.env` file; the Python app intentionally does not read `.env` files itself.
+
+```powershell
+docker compose up -d db
+docker compose run --build --rm migrate
+
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt -r requirements-dev.txt
+
+$env:APP_ENV = "development"
+$env:JWT_SECRET_KEY = "<same value as JWT_SECRET_KEY in .env>"
+$env:DB_HOST = "127.0.0.1"
+$env:DB_PORT = "3307"
+$env:DB_USER = "portfolio_app"
+$env:DB_PASSWORD = "<same value as MYSQL_PASSWORD in .env>"
+$env:DB_NAME = "investment_engine"
+$env:CORS_ORIGINS = "http://localhost:5173,http://localhost:8080"
+$env:ALLOWED_HOSTS = "localhost,127.0.0.1,testserver,api,web"
+uvicorn portfolio_api.main:app --reload --app-dir backend
 ```
 
-Install the backend dependencies:
+In another terminal:
 
-```bash
-python -m pip install -r requirements.txt
-```
-
-Configure the backend through environment variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `CORS_ORIGINS`). See [`backend/.env.example`](./backend/.env.example) for names and local examples. The app does not load `.env` files automatically.
-
----
-
-### 3. Configure MySQL
-
-The API expects a database named `investment_engine`. The SQL files in `backend/sql/` are currently commented-out drafts and do not create a working schema or the `final_portfolio` view. Do not treat them as a production database setup; create and verify versioned migrations before using the API.
-
-For local development, create a least-privilege database account and set its connection values in your shell before starting the API.
-
----
-
-### 4. Start the Backend
-
-```bash
-cd backend
-uvicorn app:app --reload
-```
-
-The FastAPI server is available at `http://localhost:8000`. `/health` is a liveness check; `/ready` checks database connectivity.
-
----
-
-### 5. Install Frontend Dependencies
-
-Open a second terminal:
-
-```bash
-cd frontend
+```powershell
+Set-Location frontend
 npm ci
-```
-
-For local development, create `frontend/.env.local` from `frontend/.env.example` and keep the API URL pointed at the local backend.
-
-Start the development server:
-
-```bash
 npm run dev
 ```
 
-The Vite development server typically runs at:
+Vite runs at [http://localhost:5173](http://localhost:5173) and proxies API routes to the backend on port 8000.
 
-```text
-http://localhost:5173
+## Quality checks
+
+Frontend:
+
+```powershell
+Set-Location frontend
+npm ci
+npm run lint
+npm run test -- --run
+npm run build
 ```
 
----
+Backend integration tests use a real MySQL container and clean up their own test accounts:
 
-## 🔌 API Endpoints
-
-| Method | Endpoint              | Description                                                        |
-| ------ | --------------------- | ------------------------------------------------------------------ |
-| `POST` | `/signup`             | Creates a new user account                                         |
-| `POST` | `/login`              | Authenticates an existing user                                     |
-| `POST` | `/generate-portfolio` | Processes investor inputs and generates a portfolio recommendation |
-| `GET`  | `/health`             | Liveness check                                                      |
-| `GET`  | `/ready`              | Database readiness check                                            |
-
----
-
-## 🔄 Application Workflow
-
-```text
-User Registration / Login
-          ↓
-Investor Profile Collection
-          ↓
-Risk & Financial Preference Validation
-          ↓
-Portfolio Recommendation Engine
-          ↓
-Rule-Based Allocation
-          ↓
-MySQL Persistence
-          ↓
-API Response
-          ↓
-React Dashboard
-          ↓
-Portfolio Visualization
+```powershell
+docker compose --profile test run --build --rm test
 ```
 
-### Example Flow
+Browser tests exercise signup, login, authorization, portfolio generation, and persisted read-back against the running Compose stack:
 
-1. The investor creates an account or logs in.
-2. The dashboard collects financial preferences and investment requirements.
-3. The backend validates the submitted information using Pydantic.
-4. The recommendation engine evaluates the investor profile against allocation rules.
-5. The system generates a risk-appropriate portfolio allocation.
-6. The recommendation is returned through the FastAPI API.
-7. The React dashboard visualizes the recommended allocation.
+```powershell
+Set-Location frontend
+npx playwright install chromium
+npm run test:e2e
+```
 
----
+GitHub Actions runs lint, frontend tests/build, backend/MySQL tests, and Playwright. It has no deploy job.
 
-## 💡 Engineering Highlights
+## API
 
-* Designed a **full-stack architecture** separating frontend, API, recommendation logic, and persistence layers.
-* Implemented a **rule-based recommendation engine** for risk-aware portfolio allocation.
-* Integrated **FastAPI with MySQL** for persistent investor and portfolio data.
-* Used **Pydantic validation** to enforce structured API inputs.
-* Built interactive investor forms using **React Hook Form and Zod**.
-* Implemented client-side state management using **Zustand**.
-* Added portfolio visualization using **Recharts**.
-* Configured **CORS** to support communication between the React development server and FastAPI backend.
-* Structured SQL schema and seed data to support repeatable local development and recommendation-engine testing.
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/health` | Process liveness |
+| `GET` | `/ready` | Database readiness |
+| `POST` | `/api/signup` | Register an account |
+| `POST` | `/api/login` | Issue a short-lived access token |
+| `POST` | `/api/generate-portfolio` | Generate and persist an allocation (bearer token required) |
+| `GET` | `/api/portfolios/{profile_id}` | Read an owned allocation (bearer token required) |
 
----
+Interactive API documentation is available at `/docs` in non-production environments only.
 
-## 🔮 Future Improvements
+## Before a real production release
 
-### Security
-
-* Implement secure password hashing using Argon2 or bcrypt.
-* Replace basic authentication with properly managed JWT/OAuth-based authentication.
-* Move database credentials and secrets to environment variables.
-* Add authentication and authorization middleware.
-
-### Recommendation Engine
-
-* Incorporate additional financial constraints and asset classes.
-* Add tax-aware and goal-based portfolio planning.
-* Introduce historical portfolio backtesting.
-* Add portfolio risk metrics such as volatility, Sharpe ratio, and maximum drawdown.
-* Explore ML-based recommendation models alongside the existing rule-based engine.
-
-### Analytics
-
-* Historical portfolio performance tracking.
-* Benchmark comparison.
-* Portfolio rebalancing recommendations.
-* Risk/return analytics.
-* Interactive performance dashboards.
-
-### Engineering
-
-* Add automated unit and integration testing.
-* Add API documentation and validation tests.
-* Containerize the application using Docker.
-* Introduce CI/CD pipelines.
-* Deploy the application using a cloud infrastructure provider.
-
----
-
-## 📌 Project Summary
-
-**InvestmentPortfolio** demonstrates the development of a full-stack financial recommendation application by integrating **React, TypeScript, FastAPI, Python, MySQL, and a rule-based recommendation engine**.
-
-The project focuses on translating structured investor requirements into **personalized, risk-aware portfolio allocations** while maintaining a modular architecture that can be extended toward advanced portfolio analytics, backtesting, automated rebalancing, and machine-learning-based recommendations.
-
----
-
-## 👨‍💻 Technical Skills Demonstrated
-
-**Python · FastAPI · REST APIs · React · TypeScript · MySQL · SQL · Pydantic · State Management · Data Validation · Rule-Based Systems · Portfolio Recommendation · Data Visualization · Full-Stack Development**
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for a provider-neutral checklist. At minimum, configure real secrets, a managed/private TLS-enabled MySQL database, exact CORS/host allowlists, HTTPS, backups and restoration, monitoring, and a reviewed release process. The allocation rules and investor disclosures still require qualified financial/product and jurisdictional review; passing software tests does not establish financial suitability or regulatory compliance.

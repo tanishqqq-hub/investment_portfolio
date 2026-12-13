@@ -5,6 +5,7 @@ import {
   useEffect,
   useReducer,
   useRef,
+  type ReactElement,
   type ReactNode,
 } from 'react'
 
@@ -80,7 +81,7 @@ export function useToastContext(): ToastContextValue {
 }
 
 // ── Toast UI ──────────────────────────────────────────────────────────────────
-const ICON: Record<ToastVariant, JSX.Element> = {
+const ICON: Record<ToastVariant, ReactElement> = {
   success: (
     <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5 shrink-0" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M20 6L9 17l-5-5" />

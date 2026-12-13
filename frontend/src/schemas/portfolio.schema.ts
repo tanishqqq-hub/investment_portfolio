@@ -7,7 +7,7 @@ export const portfolioItemSchema = z.object({
 })
 
 export const portfolioResponseSchema = z.object({
-  user_id:   z.number(),
+  profile_id: z.number(),
   portfolio: z.array(portfolioItemSchema),
 })
 

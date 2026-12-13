@@ -29,8 +29,8 @@ describe('signUpSchema', () => {
   const valid = {
     name:            'Jane Doe',
     email:           'jane@example.com',
-    password:        'Strong@123',
-    confirmPassword: 'Strong@123',
+    password:        'Strong@12345',
+    confirmPassword: 'Strong@12345',
     age:             25,
   }
 
@@ -39,7 +39,7 @@ describe('signUpSchema', () => {
   })
 
   it('fails when passwords do not match', () => {
-    const result = signUpSchema.safeParse({ ...valid, confirmPassword: 'Different@1' })
+    const result = signUpSchema.safeParse({ ...valid, confirmPassword: 'Different@12' })
     expect(result.success).toBe(false)
     const errors = result.error?.flatten().fieldErrors
     expect(errors?.confirmPassword).toBeDefined()
@@ -51,12 +51,12 @@ describe('signUpSchema', () => {
   })
 
   it('fails with weak password (no special char)', () => {
-    const result = signUpSchema.safeParse({ ...valid, password: 'Weakpass1', confirmPassword: 'Weakpass1' })
+    const result = signUpSchema.safeParse({ ...valid, password: 'Weakpass12345', confirmPassword: 'Weakpass12345' })
     expect(result.success).toBe(false)
   })
 
   it('fails with weak password (no uppercase)', () => {
-    const result = signUpSchema.safeParse({ ...valid, password: 'weakpass@1', confirmPassword: 'weakpass@1' })
+    const result = signUpSchema.safeParse({ ...valid, password: 'weakpass@12345', confirmPassword: 'weakpass@12345' })
     expect(result.success).toBe(false)
   })
 })
@@ -79,6 +79,20 @@ describe('portfolioFormSchema', () => {
 
   it('fails when amount is zero', () => {
     const result = portfolioFormSchema.safeParse({ ...valid, amount: 0 })
+    expect(result.success).toBe(false)
+  })
+
+  it('enforces the minimum for monthly investments', () => {
+    const result = portfolioFormSchema.safeParse({ ...valid, amount: 99 })
+    expect(result.success).toBe(false)
+  })
+
+  it('enforces the minimum for lump-sum investments', () => {
+    const result = portfolioFormSchema.safeParse({
+      ...valid,
+      amount: 4999,
+      investment_type: InvestmentType.LUMPSUM,
+    })
     expect(result.success).toBe(false)
   })
 
@@ -122,7 +136,7 @@ describe('portfolioFormSchema', () => {
 describe('portfolioResponseSchema', () => {
   it('passes with valid response', () => {
     const result = portfolioResponseSchema.safeParse({
-      user_id: 1,
+      profile_id: 1,
       portfolio: [
         { asset_name: 'Apple Inc', asset_type: 'stocks', allocation_pct: 25.5 },
         { asset_name: 'US Treasury', asset_type: 'bonds', allocation_pct: null },
@@ -133,20 +147,20 @@ describe('portfolioResponseSchema', () => {
 
   it('allows null allocation_pct', () => {
     const result = portfolioResponseSchema.safeParse({
-      user_id:   1,
+      profile_id: 1,
       portfolio: [{ asset_name: 'X', asset_type: 'stocks', allocation_pct: null }],
     })
     expect(result.success).toBe(true)
   })
 
   it('fails when portfolio is missing', () => {
-    const result = portfolioResponseSchema.safeParse({ user_id: 1 })
+    const result = portfolioResponseSchema.safeParse({ profile_id: 1 })
     expect(result.success).toBe(false)
   })
 
   it('fails when user_id is not a number', () => {
     const result = portfolioResponseSchema.safeParse({
-      user_id:   'abc',
+      profile_id: 'abc',
       portfolio: [],
     })
     expect(result.success).toBe(false)

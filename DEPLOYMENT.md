@@ -1,41 +1,65 @@
-# Production readiness and deployment steps
+# Deployment readiness and operator steps
 
-Deployment is intentionally not performed. This repository is a React/Vite frontend with a FastAPI API and MySQL database. The steps below are provider-neutral; choose a hosting provider before applying its network, container, and domain-specific setup.
+This repository is prepared to build and validate a containerized release, but **no deployment has been performed**. Use these steps only after selecting a hosting provider and completing the release approvals below.
 
-## Current release blockers
+## Included deployment baseline
 
-Do not expose the current backend to the public internet until these are resolved:
+- Multi-stage backend and frontend images; the API container runs as a non-root user and has a read-only root filesystem in Compose.
+- Nginx serves the SPA, forwards `/api/*` to the backend without colliding with client-side routes, applies browser security headers, and rate-limits login/registration.
+- MySQL 8.4 with a persistent named local volume and a health check.
+- A one-shot, version-tracked MySQL migration runner gates API startup.
+- Environment-based configuration, Argon2 password hashing, signed expiring JWTs, owner-scoped portfolio reads, generic internal errors, and liveness/readiness routes.
+- CI validates lint, frontend tests/build, real-MySQL backend tests, and Playwright journeys. CI does not deploy.
 
-1. **Authentication is not production-safe.** `backend/app.py` stores passwords as submitted and issues predictable, non-expiring tokens. Add a password-hashing scheme, signed short-lived access tokens (or a managed identity provider), authorization checks, rate limiting, and a password-reset flow. Plan a safe migration for any existing plaintext passwords; never keep a plaintext compatibility path.
-2. **The database setup is not reproducible.** The schema and seed scripts in `backend/sql/` are commented-out drafts, and the API expects tables and a `final_portfolio` view that are not created by those scripts. Create versioned migrations and test them against a clean MySQL instance before deployment.
-3. **Recommendation results are not release-validated.** Verify that every supported input combination produces a valid, normalized allocation and that constraints are respected. Have the financial rules and required investor disclosures reviewed before presenting results as recommendations.
-4. **There are no backend automated tests or end-to-end checks.** Add tests for authentication, database failures, input validation, and portfolio generation before release.
+Local Compose connections to the bundled MySQL use encrypted TLS without certificate verification. This local-only fallback is not appropriate for hosted environments; production startup requires `DB_SSL_CA` and verifies the certificate and database identity.
 
-## Deployment sequence
+When using TiDB Cloud, configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` in the ignored root `.env` for local container testing. For TiDB Serverless on the Debian backend image, the system trust bundle is `/etc/ssl/certs/ca-certificates.crt`; use a cluster CA file at `/app/certs/ca.pem` only when the TiDB tier provides one. The local `certs/` folder is mounted read-only and ignored by Git.
 
-1. **Choose the hosting target and domain layout.** Decide whether the frontend and API share an origin or use separate domains. Configure HTTPS and a private network path from the API to MySQL.
-2. **Provision MySQL.** Use a managed database where possible, restrict network access to the API, create a least-privilege application account, enable encrypted connections, and configure automated backups with a tested restore procedure.
-3. **Apply reviewed database migrations.** Create the schema and seed only the reviewed reference data. Do not use the draft SQL scripts as production migrations. Verify uniqueness, foreign keys, data retention, and rollback behavior.
-4. **Configure backend secrets and settings.** Supply `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `CORS_ORIGINS` through the host's secret/configuration manager. `backend/.env.example` is a local template only; the application does not load `.env` files automatically. Never commit real credentials.
-5. **Build the frontend.** Run `npm ci` and `npm run build` in `frontend/`. Set `VITE_API_URL` to the HTTPS API base URL at build time, and ensure the backend CORS allowlist contains the exact frontend origin.
-6. **Deploy the API and static frontend.** Use a supported Python runtime, a production ASGI process configuration, health checks, TLS, and the provider's recommended process/container limits. Do not run Uvicorn with `--reload` in production.
-7. **Verify before opening public traffic.** Check `GET /health` and `GET /ready`, then exercise signup, login, and portfolio generation against a non-production database. Confirm invalid requests fail safely and that allocation totals and ownership controls pass the approved test cases.
-8. **Set operational safeguards.** Configure structured logs without passwords or tokens, error/latency alerts, dependency and secret scanning, backup/restore drills, a rollback procedure, and a documented incident contact/process.
-9. **Roll out gradually.** Use a staging environment first, then a limited production rollout. Monitor errors and latency, and keep the previous frontend/API release available for rollback.
+## Release blockers / sign-off required
 
-## Local checks
+1. **Financial correctness and compliance:** obtain qualified review of allocation weights, duration/liquidity adjustments, existing-holding behavior, minimum investments, disclosures, and applicable advice/marketing regulations. The current rules are deterministic software behavior, not independently validated financial advice.
+2. **Choose and configure a hosting provider:** decide container registry, runtime/orchestration, network boundaries, DNS, HTTPS termination, secret injection, health checks, scaling, and rollback procedure. No provider-specific infrastructure is committed.
+3. **Production secrets and database:** create unique managed secrets, provision private MySQL with TLS, least-privilege DB credentials, automated backups, and a tested restore procedure. The sample `.env` values are local-only and must never be used in a hosted environment.
+4. **Operations and policy:** set up alerting, log retention/redaction, incident ownership, privacy/data-retention terms, account recovery/support, and an external-edge rate limit/WAF. Nginx rate limiting protects the included web/API path; do not expose the API container directly to the internet.
 
-From `frontend/`, run:
+## Local release validation (without deploying)
 
-```powershell
-npm ci
-npm run lint
-npm test -- --run
-npm run build
-```
+1. Copy `.env.example` to `.env`; set private local passwords and a random JWT key.
+2. Run `docker compose config -q` to validate Compose interpolation.
+3. Run `docker compose up --build -d` and wait for `docker compose ps` to show `db`, `api`, and `web` healthy. Confirm `/health` and `/ready` through `http://localhost:8080`.
+4. Run `docker compose --profile test run --build --rm test`.
+5. In `frontend/`, run `npm ci`, `npm run lint`, `npm run test -- --run`, `npm run build`, install Chromium with `npx playwright install chromium`, and run `npm run test:e2e`.
+6. Review test output, generated browser traces on failure, container logs, allocation policy, and data-removal behavior. Stop with `docker compose down`; it preserves the database volume.
 
-The frontend environment example is `frontend/.env.example`. The backend expects its environment variables to be set in the shell or injected by the deployment platform.
+## Provider-neutral production sequence
 
-## Readiness status
+1. **Prepare the environment.** Create separate staging and production environments, a container registry, private application/database networking, DNS, TLS certificates, and a verified recovery/rollback plan.
+2. **Set runtime configuration through a secret manager.** Set `APP_ENV=production`, `JWT_SECRET_KEY` to a generated secret with at least 32 characters (never a value beginning `local-only-`), `JWT_ACCESS_TOKEN_MINUTES` between 1 and 1440, exact `CORS_ORIGINS` and `ALLOWED_HOSTS`, and the `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` for the managed database. Configure `DB_SSL_CA` to a certificate path mounted/readable inside the API and migration containers. Do not copy `.env.example` into a hosted environment.
+3. **Provision the database.** Restrict inbound database traffic to the application network, require TLS certificate and identity verification, grant the application account only the needed schema permissions, enable automated backups/retention, and test a restore to a separate database.
+4. **Build and scan images.** Build from the reviewed commit, scan dependencies and container images, record image digests, and promote the same immutable images from staging to production. Keep registry access and runtime credentials in the provider's secret manager.
+5. **Apply migrations as a release step.** Run the `migrate` service/job once against the target database, check its exit status and schema version, and only then start API workers. Do not run multiple concurrent migration jobs. Back up the database before schema changes.
+6. **Build/serve the frontend.** For a same-origin deployment, leave `VITE_API_URL` empty and route `/api/*` through the selected reverse proxy to the API with the `/api` prefix removed. Keep `/health` and `/ready` mapped to their API routes. If the API uses a separate HTTPS origin, set `VITE_API_URL` at build time to an HTTPS reverse proxy that strips `/api` before forwarding, add that exact origin to `CORS_ORIGINS`, and update the Content Security Policy `connect-src` allowlist. Never permit wildcard CORS for authenticated traffic.
+7. **Expose only the edge.** Publish the HTTPS reverse proxy/frontend. Keep MySQL and the API private; use a trusted edge/WAF for TLS, forwarded host handling, request limits, and rate limits. Configure `ALLOWED_HOSTS` to match the host header arriving at the API proxy. Do not use Uvicorn reload in production.
+8. **Run staging acceptance.** Exercise health/readiness, signup, invalid login, authenticated generation, persistence/read-back, cross-account denial, expected rate limiting, backup restore, and rollback. Confirm browser security headers, no secrets in logs, and no open database/API ports.
+9. **Approve and roll out.** Obtain financial/compliance and operational sign-off, deploy gradually using the provider's release process, monitor errors/latency/availability, and retain a tested rollback path. This repository does not initiate any of these deployment actions.
 
-Environment-based database configuration, restricted configurable CORS, generic database/API errors, and liveness/readiness endpoints have been added. Authentication, schema migrations, recommendation-rule validation, backend tests, and target-specific infrastructure remain release blockers. This repository is **not yet production-ready** until those items are completed and verified.
+## Required environment settings
+
+| Variable | Requirement |
+|---|---|
+| `APP_ENV` | `production` for a hosted release |
+| `JWT_SECRET_KEY` | Secret, at least 32 characters, not a local placeholder |
+| `JWT_ACCESS_TOKEN_MINUTES` | 1–1440; default 30 |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Private managed MySQL endpoint and least-privilege credentials |
+| `DB_SSL_CA` | Mounted CA certificate path; required in production |
+| `CORS_ORIGINS` | Explicit frontend origin(s); no `*` |
+| `ALLOWED_HOSTS` | Explicit external host header(s); no `*` |
+| `VITE_API_URL` | Empty for same-origin proxy, or HTTPS API origin when split-origin |
+
+## Local operating notes
+
+- `docker compose down` stops containers but retains `mysql_data`.
+- `docker compose down -v` deletes the persistent local database; use only when explicitly resetting local data.
+- The Compose MySQL host port defaults to `127.0.0.1:3307`, not a public interface.
+- `/health` is liveness; `/ready` checks database connectivity.
+- API docs are disabled when `APP_ENV=production`.

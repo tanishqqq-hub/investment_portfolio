@@ -88,7 +88,7 @@ export default function SignUp() {
               autoComplete="new-password"
               required
               placeholder="••••••••"
-              helperText="8+ chars, uppercase, lowercase, number, special character"
+              helperText="12+ chars, uppercase, lowercase, number, special character"
               error={errors.password?.message}
               {...register('password')}
             />

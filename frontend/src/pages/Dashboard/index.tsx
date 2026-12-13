@@ -1,4 +1,5 @@
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import type { ReactElement } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { portfolioFormSchema, type PortfolioFormData } from '@/schemas/dashboard.schema'
 import { usePortfolio } from '@/hooks/usePortfolio'
@@ -35,7 +36,7 @@ function DashboardSkeleton() {
 }
 
 // ── Icon definitions (corrected: LOW=shield, MED=flat, HIGH=spike-up) ────────
-const RISK_ICON: Record<string, JSX.Element> = {
+const RISK_ICON: Record<string, ReactElement> = {
   low: (
     // Shield — safe / conservative
     <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 shrink-0" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

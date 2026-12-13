@@ -22,6 +22,8 @@ env/
 *.sqlite
 *.sqlite3
 *.log
+certs/*
+!certs/.gitkeep
 
 # Node / Frontend
 node_modules/
@@ -30,6 +32,8 @@ build/
 coverage/
 .npm/
 .pnpm-store/
+frontend/test-results/
+frontend/playwright-report/
 
 # Vite cache
 frontend/.vite/
