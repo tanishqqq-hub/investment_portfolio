@@ -1,64 +1,133 @@
-# Investment Portfolio
+# Portfolio.AI
 
-A full-stack portfolio-allocation application with a React/TypeScript frontend, FastAPI service, and MySQL persistence. The repository includes local Docker Compose orchestration, versioned database migrations, automated checks, and container hardening. **Nothing is deployed by this project workflow.**
+**A full-stack investment portfolio allocation platform.** Portfolio.AI turns an investor profile into a diversified allocation, then presents the result in an interactive dashboard with a transparent breakdown of each instrument.
 
-## Stack and structure
+<p align="center">
+  <a href="https://investment-portfolio-sage.vercel.app"><strong>Open the live application</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://investment-portfolio-api.onrender.com/health">API health</a>
+  &nbsp;·&nbsp;
+  <a href="https://investment-portfolio-api.onrender.com/ready">API readiness</a>
+</p>
 
-```text
-backend/
-  portfolio_api/       FastAPI app, auth, settings, engine, migrations
-  tests/                Backend unit and MySQL integration tests
-frontend/
-  src/                  React application
-  e2e/                  Playwright browser journeys
-compose.yaml            MySQL, migrations, API, Nginx frontend, test runner
-```
+| Frontend | Backend API | Production database |
+|---|---|---|
+| [Vercel](https://investment-portfolio-sage.vercel.app) | [Render](https://investment-portfolio-api.onrender.com) | TiDB Cloud |
 
-The API uses Argon2 password hashes and signed, expiring JWTs. Portfolio reads are scoped to the signed-in owner. MySQL schema changes are applied once by the migration service. The browser reaches the API through the same origin in the Compose setup.
+> **Important:** Portfolio allocations are illustrative software output, not financial advice or a recommendation to buy or sell any asset. The current allocation engine is deterministic and rules-based; it does not call a generative AI service.
 
-Local Compose database connections use TLS encryption without certificate verification to support the bundled MySQL development container. Production requires a mounted trusted CA through `DB_SSL_CA` and verifies both certificate and server identity.
+## Product walkthrough
 
-### Connect to a hosted TiDB Cloud database
+Screenshots follow the main investor journey from discovery through portfolio analysis.
 
-The app and migration job use `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` when set. In your ignored root `.env`, set these to the values from TiDB Cloud's **Connect** dialog. The bundled local MySQL container may still start, but the API and migrations connect to `DB_HOST`; they do not fall back to the local database when a hosted host is configured.
+### 1. Explore the product
 
-For the TiDB Cloud Starter/Essential (Serverless) endpoint, the official client guidance uses the Debian system CA bundle already in the backend image:
+<p align="center"><img src="docs/screenshots/01-landing.png" alt="Portfolio.AI landing page" width="900"></p>
 
-```dotenv
-DB_SSL_CA=/etc/ssl/certs/ca-certificates.crt
-```
+### 2. Create an account
 
-`DB_SSL_CA` is a path **inside the backend container**, not a Windows path. If your TiDB tier instead supplies a cluster-specific CA certificate, save it as `certs/ca.pem` in the project and set `DB_SSL_CA=/app/certs/ca.pem`; Compose mounts that folder read-only into the API and migration containers. Do not commit the certificate or add database credentials to source control.
+<p align="center"><img src="docs/screenshots/02-signup.png" alt="Portfolio.AI account registration" width="900"></p>
 
-Before running migrations against a hosted database, test only the connection with this read-only query:
+### 3. Sign in
 
-```powershell
-docker compose run --build --rm --no-deps --entrypoint python api -c "from portfolio_api.database import open_connection; connection = open_connection(); cursor = connection.cursor(); cursor.execute('SELECT 1'); print('Database connection OK:', cursor.fetchone()[0]); cursor.close(); connection.close()"
-```
+<p align="center"><img src="docs/screenshots/03-login.png" alt="Portfolio.AI sign-in page with account details redacted" width="900"></p>
 
-This command does not create tables. `docker compose up` starts the migration job, which creates the application's schema in whichever database `DB_HOST` points to; back up existing data and confirm the target database before running it. TiDB Cloud may also require your current public IP to be allowed in its network access settings.
+### 4. Set an investor profile
 
-## Run locally with Docker (recommended)
+Choose a risk level, investment amount and strategy, time horizon, liquidity needs, and existing holdings.
 
-Prerequisites: Docker Desktop with Compose v2.
+<p align="center"><img src="docs/screenshots/04-profile-configuration.png" alt="Portfolio.AI investor profile and investment configuration" width="900"></p>
 
-PowerShell:
+### 5. Review the allocation
+
+Explore the generated allocation through summary metrics, an allocation chart, and an instrument-level breakdown.
+
+<p align="center"><img src="docs/screenshots/05-portfolio-results.png" alt="Portfolio.AI generated portfolio analysis and allocation breakdown" width="900"></p>
+
+## Architecture
+
+The React single-page application is hosted on Vercel and communicates with the FastAPI service on Render over HTTPS. The production API persists accounts and portfolio allocations in TiDB Cloud over a TLS-protected MySQL connection.
+
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
+~~~mermaid
+flowchart TD
+    subgraph Client["Client"]
+        Browser["Investor browser"]
+    end
+    subgraph FrontendHost["Frontend hosting"]
+        App["React SPA on Vercel"]
+    end
+    subgraph ApiHost["API hosting"]
+        Api["FastAPI service on Render"]
+        Domain["Authentication and allocation"]
+    end
+    subgraph DataHost["Managed database"]
+        Database[("TiDB Cloud")]
+    end
+
+    Browser -->|"HTTPS"| App
+    App -->|"HTTPS REST and JSON"| Api
+    Api -->|"validated requests"| Domain
+    Domain -->|"TLS MySQL protocol"| Database
+    Api -->|"JWT and JSON responses"| Browser
+~~~
+
+For the detailed component map, data flows, and technology inventory, see the [architecture diagram](./.github/modernize/assessment/engines/facts/architecture-diagram.md).
+
+## Highlights
+
+- **Investor profile inputs:** risk tolerance, age, investment amount, monthly or lump-sum strategy, time horizon, liquidity needs, and existing holdings.
+- **Rule-based allocation engine:** applies risk, duration, liquidity, investment type, and existing-holding constraints; output weights are normalized to 100%.
+- **Portfolio analysis UI:** summary metrics, sector distribution chart, and instrument-level allocation table.
+- **Account security:** Argon2 password hashing, short-lived JWT access tokens, authenticated portfolio operations, and owner-scoped reads.
+- **Validated API:** FastAPI and Pydantic request validation, structured error responses, health/readiness endpoints, and explicit CORS/host allowlists.
+- **Hosted persistence:** production runs on TiDB Cloud; local development can use the included MySQL 8.4 service.
+- **Deployment-minded workflow:** Docker Compose, versioned schema migrations, container health checks, and CI validation without an automatic deploy step.
+
+## API
+
+| Method | Route | Description | Access |
+|---|---|---|---|
+| `GET` | `/health` | Process liveness | Public |
+| `GET` | `/ready` | Database readiness | Public |
+| `POST` | `/api/signup` | Create an account | Public |
+| `POST` | `/api/login` | Authenticate and receive an access token | Public |
+| `POST` | `/api/generate-portfolio` | Generate and persist an allocation | Bearer token |
+| `GET` | `/api/portfolios/{profile_id}` | Retrieve a saved allocation | Bearer token; owner only |
+
+Interactive API documentation is enabled only in non-production environments.
+
+## Technology
+
+| Area | Technologies |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, React Router, Zustand, React Hook Form, Zod, Recharts |
+| Backend | Python 3.12, FastAPI, Pydantic, Uvicorn |
+| Authentication | Argon2 password hashing, JWT access tokens |
+| Database | TiDB Cloud in production; MySQL 8.4 for local Compose development |
+| Database access | MySQL Connector/Python, versioned SQL migrations, TLS certificate and identity verification in production |
+| Delivery | Vercel, Render, Docker, Docker Compose, Nginx |
+| Quality | pytest, Vitest, Testing Library, Playwright, ESLint, TypeScript |
+
+## Run locally
+
+### Docker Compose
+
+Prerequisite: Docker Desktop with Docker Compose v2.
 
 ```powershell
 Copy-Item .env.example .env
-# Keep the example values for a private local-only run. Change them before sharing
-# the machine or using any non-local environment.
 docker compose up --build -d
 docker compose ps
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The API health endpoints are `http://localhost:8080/health` and `http://localhost:8080/ready`. View logs with `docker compose logs -f`; stop services with `docker compose down`.
+Open [http://localhost:8080](http://localhost:8080). The default `.env.example` uses the local MySQL service. Review `DB_HOST` before starting the stack: the migration service applies the schema to whichever database is configured. See [DEPLOYMENT.md](./DEPLOYMENT.md) for hosted database, TLS, and release guidance.
 
-The named MySQL volume persists across `docker compose down`. **Do not use `docker compose down -v` unless you intend to permanently delete the local database.**
+Stop the stack with `docker compose down`. The named database volume is preserved; `docker compose down -v` deletes it.
 
-## Run the frontend/backend separately
+### Run the frontend and API separately
 
-Use the Compose database and migration job, then run the backend and Vite development server in separate PowerShell terminals. Set the backend environment values to match your local `.env` file; the Python app intentionally does not read `.env` files itself.
+Start the database and migration job with Compose, then run the FastAPI service and Vite in separate PowerShell terminals. Set the backend environment variables from `.env` before starting Uvicorn.
 
 ```powershell
 docker compose up -d db
@@ -88,49 +157,53 @@ npm ci
 npm run dev
 ```
 
-Vite runs at [http://localhost:5173](http://localhost:5173) and proxies API routes to the backend on port 8000.
+Vite runs at [http://localhost:5173](http://localhost:5173) and proxies `/api/*` to the local backend.
 
 ## Quality checks
 
-Frontend:
-
 ```powershell
+# Frontend
 Set-Location frontend
 npm ci
 npm run lint
 npm run test -- --run
 npm run build
-```
-
-Backend integration tests use a real MySQL container and clean up their own test accounts:
-
-```powershell
-docker compose --profile test run --build --rm test
-```
-
-Browser tests exercise signup, login, authorization, portfolio generation, and persisted read-back against the running Compose stack:
-
-```powershell
-Set-Location frontend
 npx playwright install chromium
 npm run test:e2e
 ```
 
-GitHub Actions runs lint, frontend tests/build, backend/MySQL tests, and Playwright. It has no deploy job.
+Backend integration tests use the real MySQL service:
 
-## API
+```powershell
+Set-Location ..
+docker compose --profile test run --build --rm test
+```
 
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/health` | Process liveness |
-| `GET` | `/ready` | Database readiness |
-| `POST` | `/api/signup` | Register an account |
-| `POST` | `/api/login` | Issue a short-lived access token |
-| `POST` | `/api/generate-portfolio` | Generate and persist an allocation (bearer token required) |
-| `GET` | `/api/portfolios/{profile_id}` | Read an owned allocation (bearer token required) |
+The browser suite covers registration, sign-in, authorization, portfolio generation, and persisted allocation read-back. CI runs lint, frontend tests/build, backend/MySQL tests, and Playwright; it does not deploy.
 
-Interactive API documentation is available at `/docs` in non-production environments only.
+## Repository map
 
-## Before a real production release
+```text
+backend/
+  portfolio_api/       FastAPI app, auth, database, migrations, allocation engine
+  tests/               Backend unit and MySQL integration tests
+frontend/
+  src/                 React application, forms, charts, API client
+  e2e/                 Playwright browser journeys
+docs/
+  screenshots/         Ordered product walkthrough images
+.github/
+  modernize/           Detailed architecture documentation
+compose.yaml           Local MySQL, migrations, API, Nginx frontend, test runner
+DEPLOYMENT.md          Deployment checklist and provider configuration
+```
 
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for a provider-neutral checklist. At minimum, configure real secrets, a managed/private TLS-enabled MySQL database, exact CORS/host allowlists, HTTPS, backups and restoration, monitoring, and a reviewed release process. The allocation rules and investor disclosures still require qualified financial/product and jurisdictional review; passing software tests does not establish financial suitability or regulatory compliance.
+## Data and responsible use
+
+The deployed backend uses a managed TiDB Cloud database. Credentials are supplied through environment configuration and are not stored in this repository. Local Compose defaults to MySQL; do not point migrations at a hosted database without checking the target and backing up existing data.
+
+The allocation engine encodes deterministic rules and is not independently validated investment advice. Review its assumptions, suitability, disclosures, and regulatory requirements with qualified professionals before relying on or commercializing its output.
+
+## License
+
+This project is available under the [MIT License](./LICENSE).
