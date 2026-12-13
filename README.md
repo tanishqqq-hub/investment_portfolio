@@ -2,7 +2,7 @@
 
 **A full-stack investment portfolio allocation platform.** Portfolio.AI turns an investor profile into a diversified allocation, then presents the result in an interactive dashboard with a transparent breakdown of each instrument.
 
-<p align="center">
+<p align="left">
   <a href="https://investment-portfolio-sage.vercel.app"><strong>Open the live application</strong></a>
   &nbsp;·&nbsp;
   <a href="https://investment-portfolio-api.onrender.com/health">API health</a>
